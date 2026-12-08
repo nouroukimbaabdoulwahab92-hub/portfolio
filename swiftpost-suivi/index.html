@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftPost Suivi</title>
+<meta name="claude:search" content="Prototype interactif d'application de suivi de colis pour une entreprise de livraison fictive d'Abidjan, SwiftPost CI. Sur téléphone, on vit le parcours client : notification, suivi du livreur en temps réel sur une carte, changement de créneau ou de lieu, paiement mobile simulé, assistant IA avec passage à un humain, code de remise et avis. Sur grand écran, le téléphone s'affiche à côté d'un panneau qui explique chaque moment, avec un QR code pour que la classe essaie sur son propre téléphone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  une vraie appli de suivi, simple et rassurante, testée par la classe pendant l'exposé
+   IDEA   « le client ne doit plus jamais appeler pour savoir » : chaque écran répond à une question avant qu'on la pose
+   PICTURE le livreur qui avance sur la carte d'Abidjan, le code de remise, l'avis en dix secondes
+   COLOUR fond crème, cartes blanches, orange SwiftPost pour l'action, vert pour ce qui est fait, bleu pour le livreur
+   TYPE   Archivo ; IBM Plex Mono pour les codes
+   LAYOUT téléphone : l'appli plein écran ; grand écran : scène 1280×720 avec le téléphone et le panneau explicatif */
+:root{color-scheme:light;--or:#f07c00;--or2:#b35600;--ink:#17120d;--bg:#f6f2ec;--card:#fff;--gr:#00955a;--gr2:#e3f6ec;--mute:#6b5a48;--line:#e7ddd1;--blue:#1d6fb8;--red:#d1243a;--navy:#0f1c2e}
+:root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:15px/1.4 Archivo,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+button{font:inherit;cursor:pointer;color:inherit}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- mise en page : téléphone ou grand écran ---------- */
+body.narrow #stage{position:fixed;inset:0}
+body.narrow .phone{position:absolute;inset:0}
+body.narrow .side{display:none}
+body.wide{background:#1a140f;overflow:hidden}
+body.wide #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;background:#efe7dc;overflow:clip;display:grid;grid-template-columns:416px minmax(0,1fr);gap:0}
+body.wide .phone{position:relative;width:360px;height:688px;margin:16px 0 0 32px;border-radius:44px;background:#111;padding:12px;box-shadow:0 20px 40px rgba(40,25,10,.35)}
+body.wide .phone::before{content:"";position:absolute;top:18px;left:50%;width:90px;height:22px;margin-left:-45px;background:#111;border-radius:12px;z-index:30}
+body.wide #app{border-radius:33px}
+
+/* ---------- l'appli ---------- */
+#app{position:relative;height:100%;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+.bar{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;background:#fff;border-bottom:1px solid var(--line);flex:none}
+body.wide .bar{padding-top:34px}
+.bar .back{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:18px;display:grid;place-items:center;flex:none}
+.bar .back[hidden]{display:none}
+.brand{font-weight:900;font-size:18px;letter-spacing:-.02em}
+.brand span{color:var(--or)}
+.bar .num{margin-left:auto;font-size:12px;color:var(--mute);font-weight:700;text-align:right;line-height:1.2;white-space:nowrap}
+body.wide .brand{font-size:17px}
+.view{flex:1;overflow:auto;padding:12px 14px 16px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.view>*{flex:none}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 0 rgba(60,35,10,.08),0 0 0 1px rgba(60,35,10,.06)}
+.h2{font-size:20px;font-weight:900;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--mute);font-size:13.5px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:14px;border:0;background:var(--or);color:#111;font-weight:800;font-size:16px;padding:10px 14px}
+.btn.dark{background:var(--ink);color:#fff}
+.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:700}
+.btn.green{background:var(--gr);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.sim{font-size:12px;color:var(--mute);text-align:center}
+.sim button{background:none;border:0;padding:4px;color:var(--blue);font-weight:700;text-decoration:underline;font-size:12px}
+
+/* statut + carte */
+.status{display:flex;flex-direction:column;gap:2px}
+.pill{align-self:flex-start;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:#fff0de;color:var(--or2);text-transform:uppercase;letter-spacing:.04em}
+.pill.g{background:var(--gr2);color:#0a5a36}
+.pill.b{background:#e3eefa;color:var(--blue)}
+.eta{font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.1}
+.mapc{border-radius:16px;overflow:hidden;background:#efe6da;box-shadow:0 0 0 1px rgba(60,35,10,.06)}
+.mapc svg{display:block;width:100%;height:auto}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.steps li{font-size:11.5px;font-weight:700;color:var(--mute);text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.steps li i{width:22px;height:22px;border-radius:50%;background:#e9e1d6;display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff}
+.steps li.d i{background:var(--gr)}
+.steps li.n i{background:var(--or);box-shadow:0 0 0 4px #fff0de}
+.steps li.d,.steps li.n{color:var(--ink)}
+.drv{display:flex;align-items:center;gap:12px}
+.av{width:44px;height:44px;border-radius:50%;background:#e3eefa;color:var(--blue);font-weight:900;font-size:18px;display:grid;place-items:center;flex:none}
+.drv .who{flex:1}
+.drv .who b{display:block;font-size:16px}
+.drv .who span{font-size:12.5px;color:var(--mute)}
+.ib{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:18px;display:grid;place-items:center;flex:none}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.act{background:#fff;border:0;border-radius:14px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12.5px;font-weight:800;line-height:1.2;text-align:center;box-shadow:0 1px 0 rgba(60,35,10,.08),0 0 0 1px rgba(60,35,10,.06);min-height:76px;justify-content:center}
+.act .ic{font-size:20px;line-height:1}
+.act.ok{background:var(--gr2);color:#0a5a36}
+
+/* écran de verrouillage */
+.lock{position:absolute;inset:0;z-index:20;background:linear-gradient(160deg,#21334f 0%,#0f1c2e 55%,#2a1a0c 100%);color:#fff;display:flex;flex-direction:column;align-items:center;padding:56px 16px 24px;transition:opacity .35s,transform .35s}
+.lock.off{opacity:0;transform:translateY(-30px);pointer-events:none}
+.lock .t{font-size:64px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.lock .d{font-size:15px;opacity:.85;margin-top:4px;text-transform:capitalize}
+.notif{margin-top:34px;width:100%;background:rgba(255,255,255,.92);color:var(--ink);border-radius:18px;padding:12px 14px;text-align:left;border:0;display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;animation:drop .6s .4s cubic-bezier(.2,1.4,.4,1) both;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.notif .lg{width:36px;height:36px;border-radius:10px;background:var(--or);display:grid;place-items:center;font-weight:900;color:#111;font-size:15px}
+.notif .hd{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);font-weight:700}
+.notif b{display:block;font-size:15px;margin:1px 0}
+.notif p{font-size:14px;line-height:1.35}
+.lock .hint{margin-top:auto;font-size:13px;opacity:.75}
+@keyframes drop{from{opacity:0;transform:translateY(-24px) scale(.96)}}
+
+/* bannière de notification dans l'appli */
+.banner{position:absolute;left:10px;right:10px;top:10px;z-index:15;background:#fff;border-radius:16px;padding:10px 12px;display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;box-shadow:0 10px 30px rgba(40,25,10,.25);transform:translateY(-140%);transition:transform .35s cubic-bezier(.2,1.2,.4,1);border:0;text-align:left;width:auto}
+body.wide .banner{top:34px}
+.banner.on{transform:none}
+.banner .lg{width:30px;height:30px;border-radius:8px;background:var(--or);display:grid;place-items:center;font-weight:900;font-size:13px;color:#111}
+.banner b{display:block;font-size:13px}
+.banner p{font-size:13.5px;line-height:1.3}
+.toast{position:absolute;left:14px;right:14px;bottom:16px;z-index:16;background:var(--ink);color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;font-weight:600;opacity:0;transform:translateY(20px);transition:all .3s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+
+/* options, paiement */
+.opt{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start;background:#fff;border:2px solid transparent;border-radius:14px;padding:12px;text-align:left;width:100%;box-shadow:0 0 0 1px rgba(60,35,10,.08)}
+.opt .rd{width:22px;height:22px;border-radius:50%;border:2px solid #c9bba9;margin-top:1px}
+.opt b{display:block;font-size:15px}
+.opt span{font-size:13px;color:var(--mute)}
+.opt.on{border-color:var(--or);background:#fff8ef}
+.opt.on .rd{border:7px solid var(--or)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:13.5px;font-weight:700}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.line{display:flex;justify-content:space-between;font-size:14px;padding:4px 0}
+.line.t{font-weight:900;font-size:17px;border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.note{font-size:12.5px;color:var(--mute);line-height:1.35}
+.okbox{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:18px 10px}
+.okbox .ck{width:58px;height:58px;border-radius:50%;background:var(--gr);color:#fff;font-size:30px;display:grid;place-items:center;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.spin{width:38px;height:38px;border-radius:50%;border:4px solid #f3e3cf;border-top-color:var(--or);animation:sp 1s linear infinite;margin:6px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* assistant */
+.chat{display:flex;flex-direction:column;gap:8px}
+.msg{max-width:86%;padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.38;animation:fade .25s}
+.msg.bot{background:#fff;border-bottom-left-radius:4px;align-self:flex-start;box-shadow:0 0 0 1px rgba(60,35,10,.06)}
+.msg.me{background:var(--ink);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.msg.hu{background:#e3eefa;align-self:flex-start;border-bottom-left-radius:4px}
+.msg small{display:block;font-size:11px;font-weight:800;color:var(--mute);margin-bottom:2px}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}}
+.qr-chips{display:flex;flex-wrap:wrap;gap:6px}
+
+/* remise et avis */
+.code{display:flex;justify-content:center;gap:8px;margin:6px 0}
+.code span{width:52px;height:62px;border-radius:12px;background:var(--ink);color:#fff;font:600 34px "IBM Plex Mono",monospace;display:grid;place-items:center}
+.stars{display:flex;justify-content:center;gap:6px}
+.stars button{width:46px;height:46px;border:0;background:none;font-size:34px;line-height:1;color:#d8ccbd;padding:0}
+.stars button.on{color:var(--or)}
+.nps{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:3px}
+.nps button{height:36px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:800;font-size:13px;padding:0}
+.nps button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.npsl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute);font-weight:700}
+.photo{border-radius:14px;overflow:hidden;background:#d9c6ad}
+.photo svg{display:block;width:100%;height:auto}
+
+/* ---------- panneau du présentateur ---------- */
+.side{padding:28px 40px 22px 10px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px}
+.sh{display:flex;align-items:baseline;gap:14px}
+.sh .brand{font-size:26px}
+.sh p{font-size:15px;color:var(--mute);font-weight:700}
+.mom{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.mom button{border:0;border-radius:10px;background:#fff;padding:8px 6px;font-weight:800;font-size:13px;text-align:left;color:var(--mute);box-shadow:0 0 0 1px rgba(60,35,10,.08);line-height:1.2}
+.mom button i{display:block;font-style:normal;font-size:20px;font-weight:900;color:#c9bba9}
+.mom button.on{background:var(--ink);color:#fff}
+.mom button.on i{color:var(--or)}
+.mom button.done i{color:var(--gr)}
+.ex{background:#fff;border-radius:16px;padding:20px 24px;display:grid;grid-template-rows:auto auto auto 1fr;gap:12px;box-shadow:0 1px 0 rgba(60,35,10,.08),0 0 0 1px rgba(60,35,10,.06);align-content:start}
+.ex .k{font-size:13px;font-weight:800;color:var(--or2);text-transform:uppercase;letter-spacing:.08em}
+.ex h2{font-size:34px;font-weight:900;letter-spacing:-.02em;line-height:1.05}
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ab div{border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.35}
+.ab .a{background:#f1e8dc;color:#4a3a28}
+.ab .b{background:#fff3e3}
+.ab small{display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+.ab .a small{color:#7a6248}.ab .b small{color:var(--or2)}
+.tech{display:flex;flex-wrap:wrap;gap:6px;align-self:start}
+.tech span{background:var(--ink);color:#fff;border-radius:999px;padding:5px 12px;font-size:13.5px;font-weight:700}
+.fact{align-self:end;border-top:1px solid var(--line);padding-top:10px;font-size:14.5px;line-height:1.4}
+.fact b{color:var(--or2)}
+.fact small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.foot{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;align-items:center}
+.qr{background:#fff;border-radius:12px;padding:8px;box-shadow:0 0 0 1px rgba(60,35,10,.08)}
+.qr svg{display:block;width:100%;height:auto}
+.fr{display:flex;flex-direction:column;gap:8px}
+.fr b{font-size:19px;font-weight:900;line-height:1.15}
+.fr .u{font:600 12px "IBM Plex Mono",monospace;color:var(--mute);word-break:break-all}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}
+.ctl button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;font-size:13.5px;min-height:38px}
+</style>
+</head>
+<body class="narrow">
+<div id="stage">
+  <div class="phone">
+    <div id="app">
+      <div class="bar">
+        <button class="back" id="back" hidden aria-label="Retour au suivi">←</button>
+        <p class="brand">SwiftPost <span>Suivi</span></p>
+        <p class="num">Colis SP-2026-0025<br><span id="barst">en route</span></p>
+      </div>
+      <div class="view" id="view"></div>
+      <button class="banner" id="banner" aria-live="polite"><span class="lg">SP</span><span><b id="bnt">SwiftPost</b><p id="bnp"></p></span></button>
+      <div class="toast" id="toast" role="status"></div>
+      <div class="lock" id="lock">
+        <p class="t" id="lt">14:32</p>
+        <p class="d" id="ld">mardi 8 décembre</p>
+        <button class="notif" id="notif">
+          <span class="lg">SP</span>
+          <span><span class="hd"><span>SWIFTPOST</span><span>maintenant</span></span>
+          <b>Votre colis arrive aujourd'hui</b>
+          <p>SP-2026-0025 (Boutique Akwaba Mode) sera livré entre <span id="lw">15 h et 16 h</span>. Touchez pour suivre le livreur.</p></span>
+        </button>
+        <p class="hint">Touchez la notification</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side" aria-label="Explications pour la classe">
+    <div class="sh"><p class="brand">SwiftPost <span>Suivi</span></p><p>Le parcours client 4.0, en 6 moments</p></div>
+    <div class="mom" id="mom"></div>
+    <div class="ex" id="ex"></div>
+    <div class="foot">
+      <div class="qr"><svg role="img" aria-label="QR code vers le prototype" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41" class="segno"><path fill="#fff" d="M0 0h41v41h-41z"/><path class="qrline" stroke="#17120d" d="M2 2.5h7m1 0h1m1 0h1m3 0h1m1 0h2m4 0h2m1 0h2m1 0h1m1 0h7m-37 1h1m5 0h1m1 0h1m1 0h1m3 0h2m1 0h1m4 0h3m1 0h1m1 0h1m1 0h1m5 0h1m-37 1h1m1 0h3m1 0h1m7 0h1m1 0h1m2 0h1m2 0h1m1 0h5m1 0h1m1 0h3m1 0h1m-37 1h1m1 0h3m1 0h1m1 0h2m1 0h2m4 0h1m4 0h6m2 0h1m1 0h3m1 0h1m-37 1h1m1 0h3m1 0h1m2 0h2m3 0h2m2 0h2m2 0h1m1 0h1m1 0h3m1 0h1m1 0h3m1 0h1m-37 1h1m5 0h1m4 0h3m1 0h8m1 0h1m1 0h1m3 0h1m5 0h1m-37 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-29 1h2m2 0h4m6 0h3m2 0h1m-28 1h1m1 0h2m1 0h3m1 0h1m2 0h2m1 0h1m2 0h1m2 0h1m4 0h2m2 0h1m2 0h1m1 0h2m-37 1h2m5 0h2m2 0h5m2 0h1m1 0h6m2 0h1m2 0h1m1 0h3m-36 1h10m6 0h8m4 0h1m1 0h1m1 0h2m-32 1h1m7 0h2m1 0h2m1 0h1m1 0h1m1 0h1m3 0h4m2 0h1m2 0h2m-34 1h1m1 0h1m2 0h1m3 0h1m1 0h6m1 0h1m2 0h1m2 0h2m2 0h2m1 0h5m-36 1h2m1 0h1m3 0h4m3 0h3m1 0h2m3 0h10m1 0h2m-36 1h2m2 0h2m2 0h1m6 0h1m2 0h1m4 0h2m3 0h1m2 0h1m1 0h2m-36 1h1m1 0h1m1 0h2m2 0h3m1 0h1m2 0h1m3 0h1m1 0h3m2 0h3m2 0h2m-31 1h6m1 0h2m4 0h1m1 0h1m2 0h3m1 0h2m5 0h1m1 0h2m1 0h1m-35 1h1m5 0h3m1 0h1m5 0h2m2 0h4m1 0h2m1 0h1m2 0h1m1 0h2m-36 1h1m2 0h7m1 0h2m3 0h2m2 0h1m3 0h1m1 0h3m2 0h1m1 0h3m-37 1h1m1 0h4m1 0h1m3 0h1m1 0h1m1 0h3m2 0h1m1 0h1m3 0h3m1 0h1m1 0h1m2 0h1m-36 1h1m1 0h2m1 0h3m1 0h1m2 0h1m1 0h4m1 0h3m4 0h2m1 0h1m1 0h2m3 0h1m-37 1h1m1 0h1m1 0h2m1 0h2m1 0h5m1 0h4m3 0h1m4 0h2m3 0h1m-34 1h2m1 0h1m1 0h3m1 0h1m3 0h2m3 0h1m4 0h1m1 0h1m2 0h1m1 0h2m3 0h1m-34 1h1m1 0h2m2 0h1m2 0h1m2 0h1m2 0h1m1 0h1m4 0h2m1 0h1m1 0h2m1 0h3m1 0h1m-34 1h2m1 0h3m3 0h1m2 0h2m2 0h1m2 0h1m2 0h2m2 0h4m1 0h1m1 0h1m-36 1h1m1 0h2m2 0h1m1 0h1m1 0h1m1 0h1m6 0h3m1 0h1m2 0h10m-36 1h3m1 0h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h4m1 0h1m1 0h2m3 0h1m2 0h2m1 0h1m-36 1h1m3 0h1m2 0h2m3 0h1m2 0h1m2 0h4m1 0h1m2 0h2m1 0h4m2 0h2m-35 1h5m1 0h3m2 0h2m1 0h1m1 0h2m1 0h2m2 0h1m1 0h10m-29 1h3m1 0h4m6 0h4m2 0h1m3 0h1m1 0h1m1 0h1m-37 1h7m1 0h1m2 0h1m1 0h1m1 0h2m1 0h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h3m-37 1h1m5 0h1m1 0h3m1 0h3m2 0h4m5 0h3m3 0h1m-33 1h1m1 0h3m1 0h1m2 0h2m2 0h4m2 0h1m1 0h1m4 0h1m1 0h6m1 0h1m-36 1h1m1 0h3m1 0h1m1 0h4m1 0h1m1 0h2m2 0h1m1 0h1m1 0h1m2 0h5m1 0h2m2 0h1m-37 1h1m1 0h3m1 0h1m1 0h4m3 0h1m2 0h1m4 0h1m2 0h1m3 0h1m1 0h1m-33 1h1m5 0h1m2 0h1m2 0h4m2 0h2m5 0h2m2 0h6m-35 1h7m1 0h3m2 0h1m3 0h1m1 0h1m2 0h1m1 0h3m3 0h1m1 0h5"/></svg></div>
+      <div class="fr"><b>Essayez sur votre téléphone :<br>scannez le code.</b><span class="u">nouroukimbaabdoulwahab92-hub.github.io/portfolio/swiftpost-suivi/</span>
+        <div class="ctl"><button id="cff">⏩ Faire avancer le livreur</button><button id="creset">↺ Recommencer</button></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- grand écran ou téléphone ---------- */
+const stage=$('stage');
+function layout(){const wide=innerWidth>=900&&innerHeight>=560;document.body.className=wide?'wide':'narrow';
+  if(wide){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`translate(-50%,-50%) scale(${s})`;}else stage.style.transform='';}
+addEventListener('resize',layout);layout();
+
+/* ---------- son et vibration (seulement après un geste) ---------- */
+let AC=null;
+function ding(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
+  [[1046,0],[1568,.12]].forEach(([f,t])=>{const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+t;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.12,s+.01);g.gain.exponentialRampToValueAtTime(.0001,s+.35);o.connect(g);g.connect(AC.destination);o.start(s);o.stop(s+.4);});}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(60);}catch(e){}}
+
+/* ---------- carte schématique d'Abidjan ---------- */
+const COMM=[['Abobo',360,26],['Yopougon',96,92],['Adjamé',250,78],['Attécoubé',212,152],['Plateau',356,196],['Cocody',470,58],['Treichville',248,290],['Marcory',398,304],['Koumassi',540,296],['Port-Bouët',420,374]];
+function base(){return `<rect width="600" height="400" fill="#efe6da"/>
+ <path d="M0 214 C60 206 120 222 170 214 L182 132 L206 134 L204 214 C250 208 300 230 352 218 L372 150 L404 150 L398 222 C450 214 520 236 600 226 L600 252 C520 262 450 244 400 252 C340 262 280 244 220 252 C150 260 70 240 0 248Z" fill="#9fcbe8"/>
+ <path d="M0 372 C120 360 240 384 360 368 C470 356 540 376 600 366 L600 400 L0 400Z" fill="#5b9fd6"/>
+ <g stroke="#fff" stroke-width="5" fill="none" opacity=".75"><path d="M322 292 L360 236 L392 186 L436 134 L482 84"/><path d="M334 178 L436 134 L528 160"/><path d="M60 170 L210 200 L334 178"/></g>
+ ${COMM.map(c=>`<text x="${c[1]}" y="${c[2]}" font-size="15" fill="#8b7a68" font-weight="800" text-anchor="middle" font-family="Archivo,Arial">${c[0]}</text>`).join('')}`;}
+const DEP={x:322,y:292};
+const DEST={
+  home:{x:482,y:84,lab:'Chez vous · Cocody Angré 8e tranche',short:'chez vous'},
+  relay:{x:528,y:160,lab:'Point relais · Riviera 2',short:'au point relais'},
+  office:{x:334,y:178,lab:'Votre bureau · Plateau',short:'à votre bureau'},
+  guard:{x:482,y:84,lab:'Chez vous · remis au gardien',short:'au gardien'}};
+const ROUTE0=[DEP,{x:360,y:236},{x:392,y:186},{x:436,y:134},{x:482,y:84}];
+const plen=pts=>{let s=0;for(let i=1;i<pts.length;i++)s+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);return s;};
+const L0=plen(ROUTE0);
+function at(pts,p){let tot=plen(pts)*p;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Math.hypot(b.x-a.x,b.y-a.y);if(tot<=d){const k=d?tot/d:0;return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k};}tot-=d;}return pts[pts.length-1];}
+
+/* ---------- état de la simulation ---------- */
+const TRIP_MS=120000, TRIP_MIN=20;
+let S;
+function fresh(){return {screen:'lock',route:ROUTE0.slice(),p:0,dur:TRIP_MS,mins:TRIP_MIN,dest:'home',slot:'Aujourd\'hui, 15 h – 16 h',reprog:false,
+  paid:false,method:'mm',op:'Orange Money',paying:false,receipt:null,otp:String(1000+Math.floor(Math.random()*9000)),delivered:null,
+  stars:0,nps:-1,tags:[],rated:false,chat:[{w:'bot',t:'Bonjour ! Je suis l\'assistant SwiftPost. Je réponds tout de suite, et un conseiller humain peut prendre le relais à tout moment.'}],
+  warned:false,visited:{}};}
+S=fresh();
+
+/* ---------- moments expliqués sur grand écran ---------- */
+const MOM=[
+ {s:'lock',k:'Prévenir',h:'SwiftPost prévient avant qu\'on demande',a:'Le client appelle le standard pour savoir si son colis part aujourd\'hui.',b:'Une notification donne le créneau du jour, sans qu\'il ait à demander.',t:['Notification push','WhatsApp Business','SMS de secours'],f:'<b>80 %</b> des acheteurs en ligne jugent important de recevoir une date de livraison précise.',src:'Forrester, Consumer Pulse Survey, mars 2025 (États-Unis)'},
+ {s:'track',k:'Suivre',h:'Le livreur sur la carte, l\'heure d\'arrivée calculée',a:'Aucune information entre le dépôt et la porte.',b:'Le livreur avance en direct ; l\'IA estime l\'heure d\'arrivée avec le trafic.',t:['GPS de l\'appli livreur','IA de prévision d\'arrivée','4G et 5G'],f:'<b>68 %</b> des consommateurs considèrent le suivi en temps réel comme un standard.',src:'FedEx, E-Commerce Trends to Watch 2025'},
+ {s:'flex',k:'Choisir',h:'Le client change l\'heure ou le lieu à temps',a:'Client absent : deuxième passage, coût doublé.',b:'Autre créneau, point relais, bureau ou gardien, avant que le livreur arrive.',t:['Créneaux','Points relais','API e-commerçants'],f:'DHL Express laisse le destinataire choisir parmi <b>6 options</b>, avec un report jusqu\'à 7 jours.',src:'DHL, On Demand Delivery'},
+ {s:'pay',k:'Payer',h:'Payer avec son téléphone, avant ou à la porte',a:'Espèces à la livraison, monnaie introuvable, argent à rapporter au dépôt.',b:'Mobile money ou QR interopérable, avec un reçu électronique.',t:['Mobile money','QR interopérable PI-SPI','Reçu électronique'],f:'<b>32,5 millions</b> de comptes mobile money actifs en Côte d\'Ivoire au 3e trimestre 2026.',src:'ARTCI, rapport du 3e trimestre 2026 (via Koaci)'},
+ {s:'chat',k:'Demander',h:'Une réponse tout de suite, un humain si besoin',a:'Un seul canal : le téléphone du standard, aux heures de bureau.',b:'Un assistant IA 24 h/24, qui passe la main à un conseiller dès qu\'on le demande.',t:['IA conversationnelle','WhatsApp','Relais vers un humain'],f:'L\'assistant IA de Klarna traitait <b>2/3</b> des conversations ; en 2025, l\'entreprise a réembauché des humains pour la qualité.',src:'Klarna, 2024 ; Bloomberg et CX Dive, mai 2025'},
+ {s:'recv',k:'Recevoir et noter',h:'Une remise prouvée, un avis en dix secondes',a:'Signature sur papier, litige parole contre parole, aucun retour du client.',b:'Code à usage unique, photo de livraison, note et recommandation.',t:['Code de remise (OTP)','Photo de livraison','Avis + analyse IA'],f:'Amazon envoie une <b>photo du colis livré</b> comme preuve depuis 2017-2018.',src:'Amazon Logistics, Photo on Delivery (USA Today, 2018)'}];
+$('mom').innerHTML=MOM.map((m,i)=>`<button data-m="${i}"><i>${i+1}</i>${esc(m.k)}</button>`).join('');
+$('mom').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=MOM[+b.dataset.m];go(m.s);});
+function side(){const i=Math.max(0,MOM.findIndex(m=>m.s===S.screen));const m=MOM[i];
+  document.querySelectorAll('#mom button').forEach((b,j)=>{b.classList.toggle('on',j===i);b.classList.toggle('done',!!S.visited[MOM[j].s]&&j!==i);});
+  $('ex').innerHTML=`<p class="k">Moment ${i+1} sur 6 · ${esc(m.k)}</p><h2>${esc(m.h)}</h2>
+   <div class="ab"><div class="a"><small>Aujourd'hui chez SwiftPost</small>${esc(m.a)}</div><div class="b"><small>Avec SwiftPost Suivi</small>${esc(m.b)}</div></div>
+   <div class="tech">${m.t.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
+   <p class="fact">${m.f}<small>${esc(m.src)}</small></p>`;}
+
+/* ---------- outils d'affichage ---------- */
+let toastT=null,banT=null;
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200);}
+function banner(title,text,target){$('bnt').textContent=title;$('bnp').textContent=text;const b=$('banner');b.dataset.go=target||'';b.classList.add('on');ding();clearTimeout(banT);banT=setTimeout(()=>b.classList.remove('on'),5200);}
+$('banner').onclick=()=>{const g=$('banner').dataset.go;$('banner').classList.remove('on');if(g)go(g);};
+const hhmm=d=>String(d.getHours()).padStart(2,'0')+' h '+String(d.getMinutes()).padStart(2,'0');
+function remMin(){return Math.max(1,Math.ceil((1-S.p)*S.mins));}
+function etaText(){if(S.delivered)return 'Livré à '+S.delivered;if(S.reprog)return 'Reprogrammé';if(S.p>=1)return 'Le livreur est arrivé';return 'Arrivée dans '+remMin()+' min';}
+function etaClock(){const d=new Date(Date.now()+remMin()*60000);return 'vers '+hhmm(d)+' · estimation IA, trafic compris';}
+
+/* ---------- écrans ---------- */
+const T={};
+T.track=()=>{const d=DEST[S.dest];const st=S.delivered?3:S.p>=1?3:2;
+  return `<div class="status"><span class="pill${S.delivered?' g':S.reprog?' b':''}">${S.delivered?'Livré':S.reprog?'Reprogrammé':S.p>=1?'Arrivé':'En route'}</span>
+   <p class="eta" id="eta">${esc(etaText())}</p><p class="sub" id="etac">${S.delivered?'Preuve : code + photo':S.reprog?esc(S.slot):esc(etaClock())}</p></div>
+  <div class="mapc"><svg id="map" viewBox="0 0 600 400" role="img" aria-label="Carte : position du livreur et lieu de livraison">${base()}
+   <path id="rt" d="" fill="none" stroke="var(--or)" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 14"/>
+   <g id="dst"></g><g id="drv"><circle r="17" fill="var(--blue)" stroke="#fff" stroke-width="4"/><text y="6" text-anchor="middle" font-size="17" fill="#fff" font-weight="900" font-family="Archivo,Arial">K</text></g>
+   <rect x="${DEP.x-10}" y="${DEP.y-10}" width="20" height="20" rx="4" fill="#17120d"/></svg></div>
+  <ol class="steps">${['Déposé','Trié','En tournée','Livré'].map((n,i)=>`<li class="${i<st||S.delivered?'d':i===st?'n':''}"><i>${i<st||S.delivered?'✓':''}</i>${n}</li>`).join('')}</ol>
+  <p class="sub" style="text-align:center">Destination : <b>${esc(d.lab)}</b></p>
+  <div class="card drv"><span class="av">K</span><p class="who"><b>Koffi · moto 07</b><span>★ 4,8 · 1 200 livraisons · numéro masqué</span></p>
+   <button class="ib" data-act="call" aria-label="Appeler le livreur">📞</button><button class="ib" data-go="chat" aria-label="Écrire">💬</button></div>
+  ${S.delivered?`<button class="btn green" data-go="recv">Voir la preuve et noter la livraison</button>`:
+    S.reprog?`<button class="btn dark" data-act="tomorrow">⏩ Simulation : passer à demain matin</button>`:
+    S.p>=1?`<button class="btn" data-go="recv">Le livreur est là : recevoir mon colis</button>`:''}
+  <div class="acts"><button class="act" data-go="flex"><span class="ic">🗓</span>Changer l'heure ou le lieu</button>
+   <button class="act${S.paid?' ok':''}" data-go="pay"><span class="ic">${S.paid?'✓':'💳'}</span>${S.paid?'Payé':'Payer 12 500 F'}</button>
+   <button class="act" data-go="chat"><span class="ic">💬</span>Une question ?</button></div>
+  ${S.delivered||S.reprog||S.p>=1?'':`<p class="sim">Simulation accélérée : 1 minute réelle ≈ 10 minutes · <button data-act="ff">faire avancer le livreur</button></p>`}`;};
+
+T.flex=()=>{const O=[['today','Aujourd\'hui, 16 h – 18 h','Plus tard dans la journée'],['tomorrow','Demain, 9 h – 11 h','Le colis reste au dépôt cette nuit'],['relay','Point relais · Riviera 2','Ouvert jusqu\'à 21 h, à 4 minutes de chez vous'],['office','À mon bureau · Plateau','Livraison à une autre adresse'],['guard','Laisser au gardien','Le gardien donnera votre code au livreur']];
+  return `<p class="h2">Vous ne serez pas là ? Choisissez.</p><p class="sub">Le livreur reçoit votre consigne tout de suite. Gratuit avant son arrivée.</p>
+  ${O.map(o=>`<button class="opt${S.pick===o[0]?' on':''}" data-pick="${o[0]}"><span class="rd"></span><span><b>${o[1]}</b><span>${o[2]}</span></span></button>`).join('')}
+  <button class="btn" data-act="confirmflex" ${S.pick?'':'disabled'}>Confirmer</button>`;};
+
+T.pay=()=>{if(S.paid)return `<div class="card okbox"><span class="ck">✓</span><p class="h2">Paiement reçu</p><p class="sub">12 500 F · ${esc(S.op)}<br>Reçu n° <span class="mono">${S.receipt}</span></p></div>
+   <p class="note">Rien à donner au livreur. Le reçu est aussi envoyé par SMS.</p><button class="btn ghost" data-go="track">Retour au suivi</button>`;
+  if(S.paying)return `<div class="card okbox"><div class="spin"></div><p class="h2">Confirmez sur votre téléphone</p><p class="sub">Votre opérateur vous demande de valider (simulation : rien à saisir ici).</p></div>`;
+  const M=[['mm','Mobile money','Vous validez sur votre propre application'],['qr','QR code interopérable','Un seul QR, toutes les applis de paiement'],['door','À la livraison','Mobile money ou espèces, à la porte']];
+  return `<p class="h2">Payer ma commande</p>
+  <div class="card"><div class="line"><span>Commande Boutique Akwaba Mode</span><span>11 000 F</span></div><div class="line"><span>Livraison express</span><span>1 500 F</span></div><div class="line t"><span>Total</span><span>12 500 F</span></div></div>
+  ${M.map(m=>`<button class="opt${S.method===m[0]?' on':''}" data-meth="${m[0]}"><span class="rd"></span><span><b>${m[1]}</b><span>${m[2]}</span></span></button>`).join('')}
+  ${S.method==='mm'?`<div class="chips">${['Orange Money','MTN MoMo','Moov Money','Wave'].map(o=>`<button class="chip${S.op===o?' on':''}" data-op="${esc(o)}">${o}</button>`).join('')}</div>`:''}
+  <button class="btn" data-act="pay">${S.method==='door'?'Choisir le paiement à la livraison':'Payer 12 500 F'}</button>
+  <p class="note">Simulation : aucun paiement réel, aucun numéro ni code secret demandé. SwiftPost ne vous demandera jamais votre code secret.</p>`;};
+
+T.chat=()=>`<p class="sub" style="text-align:center">Assistant IA · un conseiller humain peut reprendre à tout moment</p>
+  <div class="chat" id="chat">${S.chat.map(m=>`<p class="msg ${m.w}">${m.w==='hu'?'<small>Awa · service client</small>':''}${esc(m.t)}</p>`).join('')}</div>
+  <div class="qr-chips">${['Où est mon colis ?','Je ne serai pas là','Le livreur ne me trouve pas','Parler à un humain'].map(q=>`<button class="chip" data-ask="${esc(q)}">${q}</button>`).join('')}</div>`;
+
+T.recv=()=>{
+  if(!S.delivered){if(S.p<1&&!S.reprog)return `<div class="card okbox"><p class="h2">Pas encore arrivé</p><p class="sub">${esc(etaText())}. Votre code de remise s'affichera ici quand le livreur sera là.</p></div><button class="btn ghost" data-go="track">Retour au suivi</button>`;
+    return `<p class="h2">Le livreur est devant chez vous</p><p class="sub">Donnez-lui ce code : il le saisit dans son appli. Sans code, pas de remise.</p>
+    <div class="code">${S.otp.split('').map(c=>`<span>${c}</span>`).join('')}</div>
+    <div class="card"><div class="line"><span>Paiement</span><b style="color:${S.paid?'var(--gr)':'var(--or2)'}">${S.paid?'Déjà payé ✓':S.method==='door'?'À payer : 12 500 F':'À payer : 12 500 F'}</b></div><p class="note">${S.paid?'Rien à donner au livreur.':'Le livreur affiche un QR code de paiement, ou accepte les espèces.'}</p></div>
+    <button class="btn" data-act="handover">Simulation : le livreur a saisi le code</button>`;}
+  if(S.rated)return `<div class="card okbox"><span class="ck">✓</span><p class="h2">Merci pour votre avis !</p><p class="sub">${'★'.repeat(S.stars)}${'☆'.repeat(5-S.stars)} · recommandation ${S.nps}/10<br>Il arrive directement à l'équipe qualité. Si quelque chose n'allait pas, quelqu'un vous rappelle.</p></div>
+    <button class="btn ghost" data-act="reset">Recommencer la démo</button>`;
+  return `<div class="status"><span class="pill g">Livré à ${esc(S.delivered)}</span><p class="sub">Remise confirmée par le code ${S.otp} · photo prise par le livreur</p></div>
+  <div class="photo"><svg viewBox="0 0 320 150" role="img" aria-label="Photo de livraison : le colis devant un portail bleu"><rect width="320" height="150" fill="#d9c6ad"/><rect x="40" y="10" width="170" height="125" fill="#2f7fc1"/><g stroke="#25679e" stroke-width="3">${[60,80,100,120,140,160,180].map(x=>`<line x1="${x}" y1="14" x2="${x}" y2="132"/>`).join('')}</g><rect x="0" y="132" width="320" height="18" fill="#bba584"/><rect x="200" y="86" width="70" height="52" fill="#c9995f" stroke="#8a6436" stroke-width="2"/><rect x="226" y="86" width="18" height="52" fill="#e9d6a6" opacity=".8"/><rect x="208" y="100" width="34" height="20" fill="#fff"/><text x="10" y="144" font-size="11" fill="#fff" font-family="IBM Plex Mono,monospace">${esc(S.delivered)} · Cocody Angré</text></svg></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px"><p class="h2" style="font-size:17px">Comment s'est passée la livraison ?</p>
+   <div class="stars">${[1,2,3,4,5].map(n=>`<button data-star="${n}" class="${n<=S.stars?'on':''}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>
+   <p style="font-size:14px;font-weight:800">Recommanderiez-vous SwiftPost à un proche ?</p>
+   <div class="nps">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-nps="${n}" class="${n===S.nps?'on':''}">${n}</button>`).join('')}</div>
+   <div class="npsl"><span>Pas du tout</span><span>Certainement</span></div>
+   <div class="chips">${['Rapide','Suivi précis','Livreur aimable','Délai trop long','Livreur difficile à joindre'].map(t=>`<button class="chip${S.tags.includes(t)?' on':''}" data-tag="${esc(t)}">${t}</button>`).join('')}</div></div>
+  <button class="btn" data-act="rate" ${S.stars&&S.nps>=0?'':'disabled'}>Envoyer mon avis</button>`;};
+
+/* ---------- navigation ---------- */
+function go(s){if(s==='lock'){S.screen='lock';$('lock').classList.remove('off');}else{S.screen=s;$('lock').classList.add('off');}
+  S.visited[s]=true;$('back').hidden=(s==='track'||s==='lock');render();side();}
+function render(){if(S.screen==='lock'){return;}$('view').innerHTML=T[S.screen]();$('barst').textContent=S.delivered?'livré':S.reprog?'reprogrammé':S.p>=1?'arrivé':'en route';
+  if(S.screen==='track')drawMap();if(S.screen==='chat'){const c=$('view');c.scrollTop=c.scrollHeight;}}
+$('back').onclick=()=>go('track');
+$('notif').onclick=()=>{ding();go('track');};
+
+/* ---------- carte animée ---------- */
+function drawMap(){const map=$('map');if(!map)return;const pos=at(S.route,S.p);const d=DEST[S.dest];
+  const rest=[pos];let acc=0,tot=plen(S.route)*S.p;for(let i=1;i<S.route.length;i++){acc+=Math.hypot(S.route[i].x-S.route[i-1].x,S.route[i].y-S.route[i-1].y);if(acc>tot)rest.push(S.route[i]);}
+  $('rt').setAttribute('d',S.delivered||S.reprog?'':rest.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' '));
+  $('drv').setAttribute('transform',`translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`);
+  $('dst').innerHTML=`<circle cx="${d.x}" cy="${d.y}" r="26" fill="rgba(240,124,0,.22)"/><path d="M${d.x} ${d.y} l-12 -26 a13 13 0 1 1 24 0z" fill="var(--or)" stroke="#17120d" stroke-width="2.5"/><circle cx="${d.x}" cy="${d.y-32}" r="5" fill="#fff"/>`;}
+
+let last=performance.now();
+function tick(){const now=performance.now(),dt=now-last;last=now;
+  if(!S.delivered&&!S.reprog&&S.p<1){S.p=Math.min(1,S.p+dt/S.dur);
+    if(S.p>=.82&&!S.warned){S.warned=true;banner('SwiftPost · maintenant',`Koffi arrive dans ${remMin()} min. Préparez votre code ${S.otp}.`,'track');}
+    if(S.p>=1){banner('SwiftPost · maintenant','Koffi est devant chez vous. Ouvrez l\'appli pour recevoir votre colis.','recv');if(S.screen==='track'||S.screen==='recv')render();}
+    if(S.screen==='track'){drawMap();const e=$('eta');if(e){e.textContent=etaText();$('etac').textContent=etaClock();}}}
+  requestAnimationFrame(tick);}
+requestAnimationFrame(tick);
+function ff(){if(S.delivered||S.reprog)return;S.p=Math.min(1,S.p+.3);if(S.screen==='track')render();}
+
+/* ---------- actions ---------- */
+$('view').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.go){go(t.dataset.go);return;}
+  if(t.dataset.pick){S.pick=t.dataset.pick;render();return;}
+  if(t.dataset.meth){S.method=t.dataset.meth;render();return;}
+  if(t.dataset.op){S.op=t.dataset.op;render();return;}
+  if(t.dataset.ask){ask(t.dataset.ask);return;}
+  if(t.dataset.star){S.stars=+t.dataset.star;render();return;}
+  if(t.dataset.nps){S.nps=+t.dataset.nps;render();return;}
+  if(t.dataset.tag){const g=t.dataset.tag;S.tags=S.tags.includes(g)?S.tags.filter(x=>x!==g):S.tags.concat(g);render();return;}
+  const a=t.dataset.act;
+  if(a==='ff')ff();
+  else if(a==='call')toast('Appel lancé via un numéro masqué : ni vous ni le livreur ne voyez le vrai numéro (simulation).');
+  else if(a==='confirmflex')confirmFlex();
+  else if(a==='tomorrow'){S.reprog=false;S.route=ROUTE0.slice();S.p=0;S.dur=45000;S.mins=TRIP_MIN;S.warned=false;S.slot='Demain, 9 h – 11 h';toast('Nous sommes demain matin : Koffi repart du dépôt.');render();}
+  else if(a==='pay')pay();
+  else if(a==='handover'){S.delivered=hhmm(new Date());ding();toast('Code vérifié : remise confirmée et photo enregistrée.');render();}
+  else if(a==='rate'){S.rated=true;ding();render();}
+  else if(a==='reset')reset();});
+
+function confirmFlex(){const k=S.pick;if(!k)return;const pos=at(S.route,S.p);
+  if(k==='tomorrow'){S.reprog=true;S.slot='Demain, 9 h – 11 h';toast('C\'est noté : livraison demain entre 9 h et 11 h. Koffi est prévenu.');}
+  else if(k==='today'){S.slot='Aujourd\'hui, 16 h – 18 h';S.route=[pos,DEP,...ROUTE0.slice(1)];const L=plen(S.route);S.p=0;S.dur=TRIP_MS*L/L0;S.mins=TRIP_MIN*L/L0;S.warned=false;toast('Nouveau créneau : 16 h – 18 h. Koffi passe d\'abord ses autres livraisons.');}
+  else{S.dest=k;const d=DEST[k];S.route=[pos,{x:d.x,y:d.y}];const L=Math.max(40,plen(S.route));S.p=0;S.dur=Math.max(20000,TRIP_MS*L/L0);S.mins=Math.max(4,TRIP_MIN*L/L0);S.warned=false;
+    toast(k==='guard'?'C\'est noté : le colis sera remis au gardien, avec votre code.':`C'est noté : livraison ${d.short}. Koffi voit le nouveau point sur sa carte.`);}
+  S.pick=null;go('track');}
+
+function pay(){if(S.method==='door'){toast('C\'est noté : vous paierez à la livraison, par mobile money ou en espèces.');go('track');return;}
+  S.paying=true;render();setTimeout(()=>{S.paying=false;S.paid=true;S.op=S.method==='qr'?'QR interopérable':S.op;S.receipt='R'+String(Date.now()).slice(-6);ding();if(S.screen==='pay')render();else toast('Paiement reçu ✓');},1800);}
+
+function ask(q){S.chat.push({w:'me',t:q});let a;
+  if(q==='Où est mon colis ?')a=S.delivered?`Il a été livré à ${S.delivered}, avec votre code. La photo est dans le suivi.`:S.reprog?'Il est au dépôt : livraison prévue demain entre 9 h et 11 h.':S.p>=1?'Koffi est devant chez vous. Ouvrez « Recevoir mon colis » pour voir votre code.':`Votre colis est avec Koffi, à environ ${remMin()} minutes de chez vous. Arrivée prévue ${etaClock().split(' · ')[0]}.`;
+  else if(q==='Je ne serai pas là')a='Pas de souci. Vous pouvez choisir un autre créneau, un point relais, votre bureau ou le gardien. Touchez « Changer l\'heure ou le lieu » dans le suivi.';
+  else if(q==='Le livreur ne me trouve pas')a='J\'ai partagé votre position GPS avec Koffi, et votre repère : « portail bleu, derrière la pharmacie ». Il vous appellera par numéro masqué si besoin.';
+  else a=null;
+  render();
+  setTimeout(()=>{if(a)S.chat.push({w:'bot',t:a});else{S.chat.push({w:'bot',t:'Je vous passe un conseiller. Il voit déjà toute notre conversation, vous n\'avez rien à répéter.'});S.chat.push({w:'hu',t:'Bonjour, c\'est Awa. Je vois votre colis SP-2026-0025. Comment puis-je vous aider ? (simulation)'});}
+    if(S.screen==='chat')render();},700);}
+
+function reset(){S=fresh();last=performance.now();$('lw').textContent=windowText();go('lock');}
+$('cff').onclick=ff;$('creset').onclick=reset;
+
+/* ---------- écran de verrouillage ---------- */
+function clock(){const d=new Date();$('lt').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');$('ld').textContent=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});}
+clock();setInterval(clock,15000);
+function windowText(){const h=new Date(Date.now()+20*60000).getHours();return `${h} h et ${(h+1)%24} h`;}
+$('lw').textContent=windowText();
+S.visited.lock=true;side();
+}
+</script>
+</body>
+</html>
